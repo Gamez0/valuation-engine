@@ -158,3 +158,15 @@ test('verify command checks a stored result and rejects tampering', () => {
     rmSync(directory, { recursive: true, force: true })
   }
 })
+
+test('research keeps total-return IRR, price-only inverse, downside and sensitivity separate', () => {
+  const input = { ...research, referencePrice: '100', sensitivity: { growthRates: ['0', '0.1'], exitMultiples: ['10'] } }
+  const result = evaluateResearch(input)
+  assert.equal(result.scenarios[1].inverse.basis, 'PRICE_ONLY')
+  assert.equal(result.scenarios[1].inverse.growth, '0')
+  assert.equal(result.bearDownside.basis, 'PRICE_ONLY')
+  assert.deepEqual(result.sensitivity.map(item => item.rawCap), ['100', '110'])
+  const total = evaluateResearch({ ...input, basis: { ...input.basis, returnType: 'TOTAL' } })
+  assert.equal(total.scenarios[1].returnBasis, 'TOTAL_RETURN_IRR')
+  assert.equal(total.scenarios[1].inverse, null)
+})

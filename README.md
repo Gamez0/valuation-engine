@@ -38,3 +38,11 @@ and required return. The runnable synthetic version 2 contract is exercised in
 [research tests](tests/research.test.mjs). Use `batch` for a JSON array, and
 `verify --input research.json --result result.json` to check a saved result
 on the same engine revision.
+
+For read-only market checks, use
+`node bin/valuation.mjs collection-check --input collection.json` and
+`node bin/valuation.mjs quote-refresh --input watchlist.json --quotes quotes.json --dry-run`.
+The input shapes are defined in [src/market.ts](src/market.ts) and exercised by
+[market tests](tests/market.test.mjs). Supply independently verified quotes
+and an exchange schedule covering the run date. These commands work on local
+JSON and emit review results to stdout or to the file passed via `--output`.

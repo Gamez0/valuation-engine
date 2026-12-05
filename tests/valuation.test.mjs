@@ -45,3 +45,11 @@ test('computed cap stays below a rounding boundary and rejects zero underflow', 
 test('a withheld entry has no gap', () => {
   assert.equal(gapPct(null, '100'), null)
 })
+
+test('total-return IRR distinguishes distribution cash flows and permits negative returns', async () => {
+  const { totalReturnIRR, impliedMultiple } = await import('../dist/index.js')
+  assert.equal(totalReturnIRR('120', '121', ['11', '12.1'], 2), '0.1')
+  assert.equal(totalReturnIRR('100', '80', ['0'], 1), '-0.2')
+  assert.equal(totalReturnIRR('100', '90', ['10'], 1), '0')
+  assert.equal(impliedMultiple('100', '10', '0.1', '0.1', 2), '10')
+})

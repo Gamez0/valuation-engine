@@ -1,7 +1,7 @@
 import { Decimal } from 'decimal.js'
 import { z } from 'zod'
 import { checkDecision, decisionSchema } from './decision.js'
-import { legacyCapPositiveGain, legacyReturn, priceCAGR, priceScenario, roundEntryDown, terminalPrice } from './core/valuation.js'
+import { impliedGrowth, impliedMultiple, legacyCapPositiveGain, legacyReturn, priceCAGR, priceScenario, roundEntryDown, terminalPrice, totalReturnIRR } from './core/valuation.js'
 
 const label = z.string().trim().min(1)
 const currency = z.string().regex(/^[A-Z]{3}$/)
@@ -50,6 +50,8 @@ const inputSchema = z.strictObject({
   requiredReturn: rate, requiredReturnEvidenceId: label.optional(),
   legacy: legacyTerms.optional(),
   roundingStep: positive,
+  referencePrice: positive.optional(),
+  sensitivity: z.strictObject({ growthRates: z.array(rate).min(1).max(15), exitMultiples: z.array(positive).min(1).max(15) }).optional(),
   metricBasis: z.strictObject({ unit: z.literal('per-share'), period: label, shares: positive, splitBasis: label }),
   scenarios: z.array(scenario).length(3),
   evidence: z.array(evidence).min(1).max(500),
@@ -209,6 +211,17 @@ export function evaluateResearch(value: unknown) {
   const base = scenarios.find(item => item.name === 'base')
   const assumptionEvidenceComplete = Boolean(input.requiredReturnEvidenceId) &&
     input.scenarios.every(item => item.growthEvidenceId && item.exitMultipleEvidenceId)
+  const bear = scenarios.find(item => item.name === 'bear')
+  const bearDownside = bear && base?.roundedCap != null ? {
+    basis: 'PRICE_ONLY' as const,
+    cumulativeReturn: new (Decimal.clone({ precision: 40 }))(bear.terminalPrice).div(base.roundedCap).minus(1).toFixed(),
+  } : null
+  const baseInput = input.scenarios.find(item => item.name === 'base')!
+  const sensitivity = input.sensitivity && input.sensitivity.growthRates.flatMap(growth =>
+    input.sensitivity!.exitMultiples.map(exitMultiple => {
+      const result = evaluateScenario({ ...baseInput, growth, exitMultiple }, input, false)
+      return { growth, exitMultiple, status: result.status, rawCap: result.rawCap, roundedCap: result.roundedCap }
+    }))
   const decision = input.decision && checkDecision(input.decision, {
     previousEntry: input.previousEntry, researchId: input.researchId, asOf: input.asOf,
     roundedCap: base?.roundedCap ?? null, usable: quality === 'PASS' && assumptionEvidenceComplete && base?.roundedCap != null,
@@ -228,11 +241,13 @@ export function evaluateResearch(value: unknown) {
     assumptionEvidenceComplete,
     ...(decision && { decision }),
     alternatives: compareAlternatives(input),
+    bearDownside,
+    ...(sensitivity && { sensitivity }),
     scenarios,
   }
 }
 
-function evaluateScenario(item: Input['scenarios'][number], input: Input) {
+function evaluateScenario(item: Input['scenarios'][number], input: Input, includeDiagnostics = true) {
   const end = terminalPrice(item.metricPerShare, item.growth, item.exitMultiple, input.basis.horizonYears)
   const legacy = input.legacy && { ...input.legacy, terminalPrice: end, distribution: item.distributions[0]! }
   let cap: string
@@ -246,11 +261,19 @@ function evaluateScenario(item: Input['scenarios'][number], input: Input) {
   }
   const rounded = roundEntryDown(cap, input.roundingStep)
   const roundedCap = rounded === '0' ? null : rounded
-  const returnAtRoundedCap = roundedCap === null ? null
+  const returnAtRoundedCap = roundedCap === null || !includeDiagnostics ? null
     : legacy ? legacyReturn(roundedCap, legacy)
-    : input.basis.returnType === 'PRICE' ? priceCAGR(roundedCap, end, input.basis.horizonYears) : null
+    : input.basis.returnType === 'PRICE' ? priceCAGR(roundedCap, end, input.basis.horizonYears)
+    : totalReturnIRR(roundedCap, end, item.distributions, input.basis.horizonYears)
+  const inverse = includeDiagnostics && input.referencePrice && !legacy && input.basis.returnType === 'PRICE'
+    ? { basis: 'PRICE_ONLY' as const, referencePrice: input.referencePrice,
+        growth: impliedGrowth(input.referencePrice, item.metricPerShare, item.exitMultiple, input.requiredReturn, input.basis.horizonYears),
+        exitMultiple: impliedMultiple(input.referencePrice, item.metricPerShare, item.growth, input.requiredReturn, input.basis.horizonYears) }
+    : null
+  const returnBasis = legacy ? 'LEGACY_1Y_TOTAL_RETURN' as const
+    : input.basis.returnType === 'PRICE' ? 'PRICE_CAGR' as const : 'TOTAL_RETURN_IRR' as const
   return { name: item.name, status: 'CALCULATED' as const, terminalPrice: end, rawCap: cap,
-    roundedCap, distributions: item.distributions, returnAtRoundedCap }
+    roundedCap, distributions: item.distributions, returnAtRoundedCap, returnBasis, inverse }
 }
 
 function compareAlternatives(input: Input) {

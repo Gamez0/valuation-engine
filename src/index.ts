@@ -153,9 +153,10 @@ export function refreshValuation<T extends ValuationInputs>(
 }
 
 export {
-  entryPV, gapPct, impliedGrowth, legacyCapPositiveGain, legacyReturn, priceCAGR,
-  priceScenario, roundEntryDown, sensitivityGrid, terminalPrice,
+  entryPV, gapPct, impliedGrowth, impliedMultiple, legacyCapPositiveGain, legacyReturn, priceCAGR,
+  priceScenario, roundEntryDown, sensitivityGrid, terminalPrice, totalReturnIRR,
 } from './core/valuation.js'
 export type { LegacyTerms, PerShareScenario } from './core/valuation.js'
 
 export { evaluateResearch, validateResearch } from './research.js'
+export { checkCollectionSnapshot, planQuoteRefresh } from './market.js'

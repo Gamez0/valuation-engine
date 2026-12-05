@@ -29,3 +29,18 @@ runtime files. Evidence and alternatives are ordered by ID, scenarios by name,
 and dependency lists by ID. Cash flows remain chronological. Decimal and
 timezone representations are normalized as input, while output hashes retain
 the exact returned values. Timestamps support millisecond precision.
+
+Multi-year unadjusted total return uses the unique IRR for one initial outflow
+and annual nonnegative distributions plus terminal value. Price-only
+research can include a reference price for implied growth and exit multiple.
+Sensitivity rows are evaluated on the original basis with caller-supplied axes.
+Bear downside measures cumulative terminal price return at the base rounded
+entry. Output labels separate CAGR, total-return IRR, and legacy total return.
+
+The market CLI validates a Collection Engine snapshot against separately
+supplied official DGS10 observation date and value. Latest and status must
+come from the same commit. Quote planning requires exchange-calendar coverage
+through the local run date, completed regular sessions, currency match,
+unadjusted closes and sufficient retrieval timing. Identical same-session
+updates are no-ops. Conflicts or missing coverage produce holds. Plans include
+only quote and gap fields.

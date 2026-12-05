@@ -165,3 +165,51 @@ export function sensitivityGrid(
     growth, exitMultiple, ...priceScenario({ ...scenario, growth, exitMultiple }, rate, years),
   })))
 }
+
+/** IRR for one initial outflow and annual nonnegative inflows. */
+export function totalReturnIRR(
+  entry: string,
+  end: string,
+  distributions: readonly string[],
+  years: number,
+): string {
+  horizon(years)
+  if (years > 100 || distributions.length !== years) throw new RangeError('Invalid annual cash-flow schedule')
+  const price = positive(entry, 'entry price')
+  const terminal = positive(end, 'terminal price')
+  const payments = Array.from(distributions, amount => nonnegative(amount, 'distribution'))
+
+  // For a positive discount factor, this has the sign of price less PV.
+  function residual(factor: Decimal): Decimal {
+    let remainder = price
+    for (const payment of payments) remainder = remainder.mul(factor).minus(payment)
+    return remainder.minus(terminal)
+  }
+
+  let low = new D(0)
+  let high = new D(1)
+  let bound = residual(high)
+  for (let attempt = 0; bound.lt(0) && attempt < 800; attempt++) {
+    high = high.times(2)
+    bound = residual(high)
+  }
+  if (bound.isZero()) return output(high.minus(1))
+  if (bound.lt(0)) throw new RangeError('NO_SOLUTION: IRR outside supported range')
+  for (let attempt = 0; attempt < 1500; attempt++) {
+    const mid = low.plus(high).div(2)
+    const difference = residual(mid)
+    if (difference.isZero() || high.minus(low).lte(mid.times('1e-48'))) {
+      return output(mid.minus(1).toSignificantDigits(40))
+    }
+    if (difference.lt(0)) low = mid
+    else high = mid
+  }
+  throw new RangeError('NO_SOLUTION: IRR did not converge')
+}
+
+export function impliedMultiple(price: string, metric: string, growth: string, rate: string, years: number): string {
+  const n = horizon(years)
+  const projected = positive(metric, 'metric per share').mul(growthFactor(growth, 'growth').pow(n))
+  const target = positive(price, 'price').mul(growthFactor(rate, 'required return').pow(n))
+  return positiveOutput(target.div(projected))
+}

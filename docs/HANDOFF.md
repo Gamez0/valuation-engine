@@ -17,3 +17,12 @@ returns a nonzero exit code for partial or invalid results. A possible
 investment action reported by the CLI is a checked input, not an execution
 authorization. Private runtime validation and operational handoff remain
 separate acceptance gates.
+
+Operational acceptance uses a pinned checkout and local, access-restricted
+JSON input and output. Run `npm ci`, `npm run build`, `evaluate` and
+`verify` in the authorized Cloud session. Keep real input and result files
+out of the repository and public CI. Run `collection-check` with latest and
+status extracted from one commit and a separately read FRED observation.
+Run `quote-refresh --dry-run` with a verified quote snapshot and a complete
+calendar. The planner emits proposed changes and holds for review. See the
+private acceptance record for live source and remaining permission checks.

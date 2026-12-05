@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'no
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-import { evaluateResearch, validateResearch } from '../dist/index.js'
+import { checkCollectionSnapshot, evaluateResearch, planQuoteRefresh, validateResearch } from '../dist/index.js'
 import { canonicalResearch, hashPayload } from './reproducibility.mjs'
 
 const repository = fileURLToPath(new URL('../', import.meta.url))
@@ -20,7 +20,7 @@ const codeCommit = (() => {
 })()
 const codeHash = hashPayload(Object.fromEntries([
   'package-lock.json', 'bin/reproducibility.mjs', 'bin/valuation.mjs',
-  'dist/index.js', 'dist/research.js', 'dist/core/valuation.js', 'dist/decision.js',
+  'dist/index.js', 'dist/research.js', 'dist/core/valuation.js', 'dist/decision.js', 'dist/market.js',
 ].map(file => [file, readFileSync(new URL('../' + file, import.meta.url), 'utf8')])))
 const { version: engineVersion } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
 
@@ -72,15 +72,18 @@ function failure(code, message) {
 
 try {
   const [command, ...args] = process.argv.slice(2)
-  if (!['validate', 'evaluate', 'batch', 'verify'].includes(command)) {
-    throw new Error('Usage: valuation.mjs validate|evaluate|batch|verify')
+  if (!['validate', 'evaluate', 'batch', 'verify', 'quote-refresh', 'collection-check'].includes(command)) {
+    throw new Error('Usage: valuation.mjs validate|evaluate|batch|verify|quote-refresh|collection-check')
   }
   const { values } = parseArgs({
-    args, options: { input: { type: 'string' }, output: { type: 'string' }, result: { type: 'string' } },
+    args, options: { input: { type: 'string' }, output: { type: 'string' }, result: { type: 'string' }, quotes: { type: 'string' }, 'dry-run': { type: 'boolean' } },
   })
   if (command === 'verify' && !values.result) throw new Error('verify requires --result')
   const input = JSON.parse(readFileSync(values.input ?? 0, 'utf8'))
-  const result = execute(command, input, values.result)
+  if (command === 'quote-refresh' && !values.quotes) throw new Error('quote-refresh requires --quotes')
+  const result = command === 'quote-refresh' ? planQuoteRefresh(input, JSON.parse(readFileSync(values.quotes, 'utf8')))
+    : command === 'collection-check' ? checkCollectionSnapshot(input)
+    : execute(command, input, values.result)
   const json = JSON.stringify(result, null, 2) + '\n'
   if (values.output) {
     const target = resolve(values.output)
@@ -94,7 +97,8 @@ try {
     }
   }
   else process.stdout.write(json)
-  if (result.status === 'INVALID' || result.status === 'PARTIAL') process.exitCode = 1
+  if (result.status === 'INVALID' || result.status === 'PARTIAL' || result.status === 'HOLD' ||
+    result.rejectedQuotes > 0 || result.rows?.some(row => row.status === 'HOLD')) process.exitCode = 1
 } catch (error) {
   process.stdout.write(JSON.stringify(failure('EXECUTION_ERROR', error instanceof SyntaxError ? 'Invalid JSON' : 'Unable to run valuation command')) + '\n')
   process.exitCode = 1

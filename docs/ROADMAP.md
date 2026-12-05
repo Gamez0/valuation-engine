@@ -24,3 +24,10 @@ requires a separate acceptance step.
 | VAL-07 | Collection contract inspected | Data adapters, exchange calendars and quote conflict checks |
 | VAL-08 | Read-only table access and local diff primitives | Live field-mapped dry-run and separately authorized test-page readback |
 | VAL-09 | Local and CI software checks | Two-session parallel comparison and operating acceptance |
+
+The total-return IRR, price-only inverse, sensitivity and downside outputs
+are implemented. The Collection snapshot checker and calendar-aware quote
+planner are available as CLI commands. Operational verification still
+requires an independent quote feed, Investment Department session execution,
+an approved Notion test-page write/readback, and two distinct sessions of
+parallel comparison.

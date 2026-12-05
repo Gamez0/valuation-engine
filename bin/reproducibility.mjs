@@ -4,7 +4,7 @@ import { Decimal } from 'decimal.js'
 const decimalFields = new Set([
   'value', 'range', 'shares', 'previousEntry', 'requiredReturn', 'roundingStep',
   'expectedReturn', 'metricPerShare', 'growth', 'exitMultiple', 'distributions',
-  'gainTax', 'distributionTax', 'cost', 'proposedEntry',
+  'gainTax', 'distributionTax', 'cost', 'proposedEntry', 'referencePrice', 'growthRates', 'exitMultiples',
 ])
 const dateFields = new Set(['asOf', 'publishedAt', 'observedAt', 'retrievedAt', 'approvedAt'])
 const orderedById = new Set(['evidence', 'alternatives'])
