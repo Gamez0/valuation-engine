@@ -76,5 +76,5 @@ Use a clean Git checkout for release provenance. Run `npm ci` and
 `npm run build:bundle` to produce `release/`. The build pins the runtime
 metadata and generates synthetic golden JSON, dependency notices and checksums.
 The CI job exercises all six commands in a Node.js 22.16.0 container with its
-network disabled. To publish a new revision, test the artifacts for that exact
-commit and attach the same files to a distinct Release tag.
+network disabled. A distinct tag such as `v0.3.0-offline.1` triggers the offline release
+workflow, which tests and publishes artifacts for the tagged commit.

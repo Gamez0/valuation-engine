@@ -1,0 +1,51 @@
+name: Offline release
+on:
+  push:
+    tags:
+      - 'v*-offline.*'
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build:bundle
+      - name: Verify checksums and offline commands
+        run: |
+          (cd release && sha256sum -c SHA256SUMS)
+          docker run --rm --network none --read-only --tmpfs /tmp \
+            --mount "type=bind,src=$PWD/release,dst=/assets,readonly" \
+            --mount "type=bind,src=$PWD/scripts/smoke-offline.mjs,dst=/smoke.mjs,readonly" \
+            node@sha256:048ed02c5fd52e86fda6fbd2f6a76cf0d4492fd6c6fee9e2c463ed5108da0e34 \
+            node /smoke.mjs /assets
+      - name: Publish tested assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          manifest=release/manifest.json
+          version=$(jq -r .engineVersion "$manifest")
+          sha=$(jq -r .codeCommit "$manifest")
+          bundle_sha=$(jq -r .sha256 "$manifest")
+          test "$sha" = "$GITHUB_SHA"
+          test "${GITHUB_REF_NAME%-offline.*}" = "v$version"
+          archive="valuation-engine-$GITHUB_REF_NAME.zip"
+          (cd release && zip -X "$archive" valuation.mjs manifest.json SHA256SUMS THIRD-PARTY-LICENSES.txt \
+            synthetic-research.json synthetic-expected.json synthetic-verify-expected.json chatgpt-offline-example.py)
+          {
+            printf 'Engine version: %s\n\nSource commit: %s\n\nBundle SHA-256: %s\n\n' "$version" "$sha" "$bundle_sha"
+            printf 'All six commands passed in a Node.js 22.16.0 container with its network disabled.\n\n'
+            printf 'Download %s for the verified bundle, synthetic example, expected results, and licenses.\n\n' "$archive"
+            printf '[Offline execution and ChatGPT handoff](https://github.com/%s/blob/%s/docs/HANDOFF.md#offline-deployment-for-the-investment-department)\n' "$GITHUB_REPOSITORY" "$sha"
+          } > "$RUNNER_TEMP/offline-release-notes.md"
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Valuation Engine $GITHUB_REF_NAME" \
+            --notes-file "$RUNNER_TEMP/offline-release-notes.md" release/"$archive" release/valuation.mjs \
+            release/manifest.json release/SHA256SUMS release/THIRD-PARTY-LICENSES.txt release/synthetic-research.json \
+            release/synthetic-expected.json release/synthetic-verify-expected.json release/chatgpt-offline-example.py
