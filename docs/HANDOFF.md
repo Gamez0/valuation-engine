@@ -26,3 +26,5 @@ status extracted from one commit and a separately read FRED observation.
 Run `quote-refresh --dry-run` with a verified quote snapshot and a complete
 calendar. The planner emits proposed changes and holds for review. See the
 private acceptance record for live source and remaining permission checks.
+
+The Collection timestamp check accepts upstream microsecond timestamps and compares them without losing precision.

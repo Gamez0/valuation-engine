@@ -33,7 +33,7 @@ test('same-day repeats do not patch and conflicting closes preserve the previous
 })
 
 test('DGS10 snapshot checks commit, matching metadata, official observation date and unit conversion', () => {
-  const retrieved_at = '2026-11-27T21:00:00Z'
+  const retrieved_at = '2026-11-27T21:00:00.123456Z'
   const input = { asOf: snapshot.asOf, latestPublishedObservation: day, latestPublishedValue: '4.25',
     latestCommit: 'a'.repeat(40), statusCommit: 'a'.repeat(40),
     latest: { schema_version: 1, series_id: 'DGS10', unit: 'percent_per_annum', value: 4.25,
@@ -41,6 +41,7 @@ test('DGS10 snapshot checks commit, matching metadata, official observation date
     status: { status: 'success', observation_date: day, retrieved_at },
   }
   assert.equal(checkCollectionSnapshot(input).rate, '0.0425')
+  assert.equal(checkCollectionSnapshot({ ...input, status: { ...input.status, retrieved_at: '2026-11-27T21:00:00.123457Z' } }).reason, 'SNAPSHOT_MISMATCH')
   assert.equal(checkCollectionSnapshot({ ...input, latestPublishedObservation: '2026-11-28' }).reason, 'FRED_OBSERVATION_MISMATCH')
   assert.equal(checkCollectionSnapshot({ ...input, latestPublishedValue: '4.24' }).reason, 'FRED_VALUE_MISMATCH')
   assert.equal(checkCollectionSnapshot({ ...input, statusCommit: 'b'.repeat(40) }).reason, 'COMMIT_MISMATCH')

@@ -108,15 +108,23 @@ export function planQuoteRefresh(input: unknown, quotes: unknown) {
   return { mode: 'DRY_RUN' as const, asOf: snapshot.asOf, rejectedQuotes, rows }
 }
 
+const collectionInstant = z.iso.datetime({ offset: true }).regex(/T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:?\d{2})$/)
+
+function timestampNanoseconds(value: string): bigint {
+  const fraction = /\.(\d+)(?=Z|[+-])/.exec(value)
+  const wholeSeconds = value.replace(/\.\d+(?=Z|[+-])/, '')
+  return BigInt(Date.parse(wholeSeconds)) * 1_000_000n + BigInt((fraction?.[1] ?? '').padEnd(9, '0'))
+}
+
 const collectionSnapshot = z.strictObject({
   asOf: instant, latestPublishedObservation: date, latestPublishedValue: z.string().max(128).regex(/^-?\d+(?:\.\d+)?$/),
   latestCommit: sha, statusCommit: sha,
   latest: z.object({
     schema_version: z.literal(1), series_id: z.literal('DGS10'), unit: z.literal('percent_per_annum'),
-    value: z.number(), observation_date: date, retrieved_at: instant, source_url: sourceUrl,
+    value: z.number(), observation_date: date, retrieved_at: collectionInstant, source_url: sourceUrl,
   }),
   status: z.object({
-    status: label, observation_date: date.optional(), retrieved_at: instant,
+    status: label, observation_date: date.optional(), retrieved_at: collectionInstant,
   }),
 })
 
@@ -127,8 +135,8 @@ export function checkCollectionSnapshot(input: unknown) {
   if (snapshot.latestCommit !== snapshot.statusCommit) return fail('COMMIT_MISMATCH')
   if (status.status !== 'success') return fail('COLLECTION_FAILED')
   if (status.observation_date !== latest.observation_date ||
-    Date.parse(status.retrieved_at) !== Date.parse(latest.retrieved_at)) return fail('SNAPSHOT_MISMATCH')
-  if (Date.parse(latest.retrieved_at) > Date.parse(snapshot.asOf) ||
+    timestampNanoseconds(status.retrieved_at) !== timestampNanoseconds(latest.retrieved_at)) return fail('SNAPSHOT_MISMATCH')
+  if (timestampNanoseconds(latest.retrieved_at) > timestampNanoseconds(snapshot.asOf) ||
     latest.observation_date > localDate(snapshot.asOf, 'America/New_York')) return fail('FUTURE_OBSERVATION')
   if (latest.observation_date !== snapshot.latestPublishedObservation) return fail('FRED_OBSERVATION_MISMATCH')
   if (!new Decimal(latest.value).eq(snapshot.latestPublishedValue)) return fail('FRED_VALUE_MISMATCH')
