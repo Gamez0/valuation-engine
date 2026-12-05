@@ -1,0 +1,29 @@
+{
+  "name": "@shin-lowell/valuation-engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./dry-run": {
+      "types": "./dist/dry-run.d.ts",
+      "default": "./dist/dry-run.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  },
+  "dependencies": {
+    "decimal.js": "10.6.0"
+  }
+}
