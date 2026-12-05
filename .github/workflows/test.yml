@@ -11,7 +11,15 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '22.16.0'
           cache: npm
       - run: npm ci
       - run: npm test
+      - run: npm run build:bundle
+      - name: Exercise the release bundle without network access
+        run: |
+          docker run --rm --network none --read-only --tmpfs /tmp \
+            --mount "type=bind,src=$PWD/release,dst=/assets,readonly" \
+            --mount "type=bind,src=$PWD/scripts/smoke-offline.mjs,dst=/smoke.mjs,readonly" \
+            node@sha256:048ed02c5fd52e86fda6fbd2f6a76cf0d4492fd6c6fee9e2c463ed5108da0e34 \
+            node /smoke.mjs /assets

@@ -28,3 +28,53 @@ calendar. The planner emits proposed changes and holds for review. See the
 private acceptance record for live source and remaining permission checks.
 
 The Collection timestamp check accepts upstream microsecond timestamps and compares them without losing precision.
+
+## Offline deployment for the Investment Department
+
+Release artifacts are published on [GitHub Releases](https://github.com/Gamez0/valuation-engine/releases).
+The standalone `valuation.mjs` contains all third-party runtime dependencies.
+It uses only Node.js built-ins at execution. Node.js 22.16.0 is the tested minimum
+for this release. Git, npm, a checkout, network access and `node_modules` are
+unnecessary in the execution directory.
+
+Download the bundle and the synthetic input, expected result and expected verification
+files. Confirm the checksum against the release's `SHA256SUMS` before moving
+the files into an offline session.
+
+```sh
+sha256sum -c SHA256SUMS
+node valuation.mjs validate --input synthetic-research.json
+node valuation.mjs evaluate --input synthetic-research.json --output result.json
+node valuation.mjs verify --input synthetic-research.json --result result.json
+```
+
+The synthetic case returns a base rounded ceiling of `"100"` and verification
+status `VERIFIED`. The full expected JSON files include the build provenance
+and hashes. Use the matching release to verify a result. See `manifest.json`
+for the SHA-256, source commit, engine version and bundled dependency licenses.
+`THIRD-PARTY-LICENSES.txt` contains the runtime license notices.
+
+### Attachment-based ChatGPT handoff
+
+Upload the release archive and ask the file-enabled execution environment to
+extract it in its private working directory. Ask it to run `node --version`
+and `python chatgpt-offline-example.py .`, reporting only the executable
+version, verification status and hashes. The Python wrapper launches the
+bundled CLI with local files and compares both JSON results to the supplied
+expectations. If the sandbox offers Node but not Python, use the direct Node
+commands above. A session without an executable Node runtime or without
+attachment access cannot run this artifact.
+
+The attachment-shaped transfer and Python-to-Node invocation are covered by the
+offline acceptance test. A separate Investment Department ChatGPT session
+still needs to run the uploaded files and return the verification result.
+Keep operating research files and credentials outside the public release.
+
+### Building and testing
+
+Use a clean Git checkout for release provenance. Run `npm ci` and
+`npm run build:bundle` to produce `release/`. The build pins the runtime
+metadata and generates synthetic golden JSON, dependency notices and checksums.
+The CI job exercises all six commands in a Node.js 22.16.0 container with its
+network disabled. To publish a new revision, test the artifacts for that exact
+commit and attach the same files to a distinct Release tag.

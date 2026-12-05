@@ -1,0 +1,194 @@
+{
+  "schemaVersion": 2,
+  "instrumentId": {
+    "exchange": "TEST",
+    "symbol": "SYNTH",
+    "currency": "USD"
+  },
+  "asOf": "2026-01-10T12:00:00Z",
+  "researchId": "synthetic-smoke",
+  "inputVersion": "1",
+  "modelId": "EPS_PER",
+  "modelVersion": "1",
+  "basis": {
+    "currency": "USD",
+    "horizonYears": 1,
+    "returnType": "PRICE",
+    "taxModelId": "NONE",
+    "costModelId": "NONE",
+    "fxModelId": "NONE"
+  },
+  "requiredReturn": "0.10",
+  "requiredReturnEvidenceId": "rate",
+  "roundingStep": "1",
+  "metricBasis": {
+    "unit": "per-share",
+    "period": "FY2025",
+    "shares": "100",
+    "splitBasis": "synthetic"
+  },
+  "scenarios": [
+    {
+      "name": "bear",
+      "metricPerShare": "10",
+      "growth": "-0.10",
+      "exitMultiple": "10",
+      "distributions": [
+        "0"
+      ],
+      "metricEvidenceId": "metric",
+      "growthEvidenceId": "bear",
+      "exitMultipleEvidenceId": "multiple",
+      "evidenceIds": [
+        "metric",
+        "bear",
+        "multiple"
+      ]
+    },
+    {
+      "name": "base",
+      "metricPerShare": "10",
+      "growth": "0.10",
+      "exitMultiple": "10",
+      "distributions": [
+        "0"
+      ],
+      "metricEvidenceId": "metric",
+      "growthEvidenceId": "base",
+      "exitMultipleEvidenceId": "multiple",
+      "evidenceIds": [
+        "metric",
+        "base",
+        "multiple"
+      ]
+    },
+    {
+      "name": "bull",
+      "metricPerShare": "10",
+      "growth": "0.20",
+      "exitMultiple": "10",
+      "distributions": [
+        "0"
+      ],
+      "metricEvidenceId": "metric",
+      "growthEvidenceId": "bull",
+      "exitMultipleEvidenceId": "multiple",
+      "evidenceIds": [
+        "metric",
+        "bull",
+        "multiple"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "id": "metric",
+      "value": "10",
+      "unit": "per-share",
+      "kind": "OBSERVED",
+      "quality": "PASS",
+      "sourceUrl": "https://example.com/synthetic",
+      "publishedAt": "2026-01-10T12:00:00Z",
+      "observedAt": "2026-01-10T12:00:00Z",
+      "retrievedAt": "2026-01-10T12:00:00Z",
+      "period": "FY2025",
+      "currency": "USD"
+    },
+    {
+      "id": "multiple",
+      "value": "10",
+      "unit": "multiple",
+      "kind": "ASSUMPTION",
+      "quality": "PASS",
+      "sourceUrl": "https://example.com/synthetic",
+      "publishedAt": "2026-01-10T12:00:00Z",
+      "observedAt": "2026-01-10T12:00:00Z",
+      "retrievedAt": "2026-01-10T12:00:00Z",
+      "period": "FY2025",
+      "rationale": "Synthetic smoke input",
+      "range": [
+        "10",
+        "10"
+      ],
+      "invalidation": "Synthetic trigger"
+    },
+    {
+      "id": "rate",
+      "value": "0.10",
+      "unit": "ratio",
+      "kind": "ASSUMPTION",
+      "quality": "PASS",
+      "sourceUrl": "https://example.com/synthetic",
+      "publishedAt": "2026-01-10T12:00:00Z",
+      "observedAt": "2026-01-10T12:00:00Z",
+      "retrievedAt": "2026-01-10T12:00:00Z",
+      "period": "FY2025",
+      "rationale": "Synthetic smoke input",
+      "range": [
+        "0.10",
+        "0.10"
+      ],
+      "invalidation": "Synthetic trigger"
+    },
+    {
+      "id": "bear",
+      "value": "-0.10",
+      "unit": "ratio",
+      "kind": "ASSUMPTION",
+      "quality": "PASS",
+      "sourceUrl": "https://example.com/synthetic",
+      "publishedAt": "2026-01-10T12:00:00Z",
+      "observedAt": "2026-01-10T12:00:00Z",
+      "retrievedAt": "2026-01-10T12:00:00Z",
+      "period": "FY2025",
+      "rationale": "Synthetic smoke input",
+      "range": [
+        "-0.10",
+        "-0.10"
+      ],
+      "invalidation": "Synthetic trigger"
+    },
+    {
+      "id": "base",
+      "value": "0.10",
+      "unit": "ratio",
+      "kind": "ASSUMPTION",
+      "quality": "PASS",
+      "sourceUrl": "https://example.com/synthetic",
+      "publishedAt": "2026-01-10T12:00:00Z",
+      "observedAt": "2026-01-10T12:00:00Z",
+      "retrievedAt": "2026-01-10T12:00:00Z",
+      "period": "FY2025",
+      "rationale": "Synthetic smoke input",
+      "range": [
+        "0.10",
+        "0.10"
+      ],
+      "invalidation": "Synthetic trigger"
+    },
+    {
+      "id": "bull",
+      "value": "0.20",
+      "unit": "ratio",
+      "kind": "ASSUMPTION",
+      "quality": "PASS",
+      "sourceUrl": "https://example.com/synthetic",
+      "publishedAt": "2026-01-10T12:00:00Z",
+      "observedAt": "2026-01-10T12:00:00Z",
+      "retrievedAt": "2026-01-10T12:00:00Z",
+      "period": "FY2025",
+      "rationale": "Synthetic smoke input",
+      "range": [
+        "0.20",
+        "0.20"
+      ],
+      "invalidation": "Synthetic trigger"
+    }
+  ],
+  "alternatives": [],
+  "thesis": "Synthetic execution smoke",
+  "invalidation": [
+    "Synthetic trigger"
+  ],
+  "previousEntry": null
+}

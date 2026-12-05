@@ -1,28 +1,14 @@
 #!/usr/bin/env node
-import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { checkCollectionSnapshot, evaluateResearch, planQuoteRefresh, validateResearch } from '../dist/index.js'
 import { canonicalResearch, hashPayload } from './reproducibility.mjs'
+import { sourceBuildInfo } from './build-info.mjs'
 
-const repository = fileURLToPath(new URL('../', import.meta.url))
-const codeCommit = (() => {
-  try {
-    const commit = execFileSync('git', ['rev-parse', 'HEAD'], {
-      cwd: repository, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
-    }).trim()
-    return /^[0-9a-f]{40}$/.test(commit) ? commit : null
-  } catch {
-    return null
-  }
-})()
-const codeHash = hashPayload(Object.fromEntries([
-  'package-lock.json', 'bin/reproducibility.mjs', 'bin/valuation.mjs',
-  'dist/index.js', 'dist/research.js', 'dist/core/valuation.js', 'dist/decision.js', 'dist/market.js',
-].map(file => [file, readFileSync(new URL('../' + file, import.meta.url), 'utf8')])))
-const { version: engineVersion } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+const { engineVersion, codeCommit, codeHash } = typeof __VALUATION_RELEASE__ === 'undefined'
+  ? sourceBuildInfo()
+  : __VALUATION_RELEASE__
 
 function evaluate(input) {
   const validation = validateResearch(input)

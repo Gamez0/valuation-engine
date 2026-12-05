@@ -2,7 +2,7 @@
 
 A TypeScript package for per-share valuation, entry ceilings, and quote updates. The package provides pure calculation and comparison functions. Callers supply investment assumptions and adopted prices.
 
-Requires Node.js 22.18 or newer.
+Requires Node.js 22.16 or newer.
 
 ```sh
 npm ci
@@ -46,3 +46,10 @@ The input shapes are defined in [src/market.ts](src/market.ts) and exercised by
 [market tests](tests/market.test.mjs). Supply independently verified quotes
 and an exchange schedule covering the run date. These commands work on local
 JSON and emit review results to stdout or to the file passed via `--output`.
+
+## Offline CLI
+
+Use the single-file Node.js release and the synthetic example files from
+[GitHub Releases](https://github.com/Gamez0/valuation-engine/releases).
+The release runs on Node.js 22.16.0 with no package installation.
+See [offline handoff](docs/HANDOFF.md#offline-deployment-for-the-investment-department).
