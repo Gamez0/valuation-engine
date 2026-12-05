@@ -157,3 +157,5 @@ export {
   priceScenario, roundEntryDown, sensitivityGrid, terminalPrice,
 } from './core/valuation.js'
 export type { LegacyTerms, PerShareScenario } from './core/valuation.js'
+
+export { evaluateResearch, validateResearch } from './research.js'

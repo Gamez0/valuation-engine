@@ -25,3 +25,10 @@ node bin/value.mjs <<'JSON'
 {"currency":"USD","unit":"per-share","metricPerShare":"10","growth":"0.1","exitMultiple":"10","requiredReturn":"0.1","years":2,"distributions":["11","12.1"]}
 JSON
 ```
+
+## Validate and evaluate research JSON
+
+After building, run `node bin/valuation.mjs validate --input research.json` or
+`node bin/valuation.mjs evaluate --input research.json --output result.json`.
+Omit the file options to use stdin and stdout. The versioned contract is defined
+in [src/research.ts](src/research.ts) and the test contains a complete synthetic input.
