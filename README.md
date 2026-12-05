@@ -32,3 +32,9 @@ After building, run `node bin/valuation.mjs validate --input research.json` or
 `node bin/valuation.mjs evaluate --input research.json --output result.json`.
 Omit the file options to use stdin and stdout. The versioned contract is defined
 in [src/research.ts](src/research.ts) and the test contains a complete synthetic input.
+
+Use research schema version 2 to require evidence IDs for growth, exit multiple
+and required return. The runnable synthetic version 2 contract is exercised in
+[research tests](tests/research.test.mjs). Use `batch` for a JSON array, and
+`verify --input research.json --result result.json` to check a saved result
+on the same engine revision.

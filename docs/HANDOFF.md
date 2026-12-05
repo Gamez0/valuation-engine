@@ -9,3 +9,11 @@ remains available. Evidence validity is structural and evaluation is limited
 to the listed per-share models without external tax, cost or FX adjustments.
 Alternative comparison, canonical hashing, batch, quote-refresh and verify
 commands remain open.
+
+The v0.2 operational slice adds required assumption evidence in schema version
+2, same-basis hurdle comparisons, a legacy one-year calculation path,
+structural decision checks and reproducible CLI input/result hashes. Batch
+returns a nonzero exit code for partial or invalid results. A possible
+investment action reported by the CLI is a checked input, not an execution
+authorization. Private runtime validation and operational handoff remain
+separate acceptance gates.

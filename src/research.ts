@@ -1,10 +1,11 @@
 import { Decimal } from 'decimal.js'
 import { z } from 'zod'
-import { priceScenario, roundEntryDown } from './core/valuation.js'
+import { checkDecision, decisionSchema } from './decision.js'
+import { legacyCapPositiveGain, legacyReturn, priceCAGR, priceScenario, roundEntryDown, terminalPrice } from './core/valuation.js'
 
 const label = z.string().trim().min(1)
 const currency = z.string().regex(/^[A-Z]{3}$/)
-const timestamp = z.iso.datetime({ offset: true })
+const timestamp = z.iso.datetime({ offset: true }).regex(/T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:?\d{2})$/)
 const decimal = z.string().max(128).regex(/^-?\d+(?:\.\d+)?$/)
 const positive = decimal.pipe(z.string().refine(value => new Decimal(value).gt(0), 'Expected a positive decimal'))
 const nonnegative = decimal.pipe(z.string().refine(value => new Decimal(value).gte(0), 'Expected a nonnegative decimal'))
@@ -15,7 +16,7 @@ const evidence = z.strictObject({
   publishedAt: timestamp, observedAt: timestamp, retrievedAt: timestamp,
   period: label,
   value: decimal,
-  unit: z.enum(['per-share', 'total', 'ratio', 'percent', 'shares']),
+  unit: z.enum(['per-share', 'total', 'ratio', 'percent', 'shares', 'multiple']),
   currency: currency.optional(),
   kind: z.enum(['OBSERVED', 'DERIVED', 'ASSUMPTION']),
   quality: z.enum(['PASS', 'PARTIAL', 'FAIL']),
@@ -30,7 +31,7 @@ const scenario = z.strictObject({
   name: z.enum(scenarioNames),
   metricPerShare: positive, growth: rate, exitMultiple: positive,
   distributions: z.array(nonnegative).max(100),
-  metricEvidenceId: label,
+  metricEvidenceId: label, growthEvidenceId: label.optional(), exitMultipleEvidenceId: label.optional(),
   evidenceIds: z.array(label).min(1).max(100),
 })
 const basis = z.strictObject({
@@ -38,23 +39,27 @@ const basis = z.strictObject({
   returnType: z.enum(['PRICE', 'TOTAL']),
   taxModelId: label, costModelId: label, fxModelId: label,
 })
+const legacyTerms = z.strictObject({ gainTax: nonnegative, distributionTax: nonnegative, cost: nonnegative })
 const inputSchema = z.strictObject({
-  schemaVersion: z.literal(1),
+  schemaVersion: z.union([z.literal(1), z.literal(2)]),
   instrumentId: z.strictObject({ exchange: label, symbol: label, currency }),
   asOf: timestamp, researchId: label, inputVersion: label,
   modelId: z.enum(['EPS_PER', 'FCF_PER_SHARE', 'BPS_PB', 'ETF_PROXY']),
   modelVersion: z.literal('1'),
   basis,
-  requiredReturn: rate,
+  requiredReturn: rate, requiredReturnEvidenceId: label.optional(),
+  legacy: legacyTerms.optional(),
   roundingStep: positive,
   metricBasis: z.strictObject({ unit: z.literal('per-share'), period: label, shares: positive, splitBasis: label }),
   scenarios: z.array(scenario).length(3),
   evidence: z.array(evidence).min(1).max(500),
   alternatives: z.array(z.strictObject({
-    id: label, asOf: timestamp, basis, expectedReturn: decimal, evidenceIds: z.array(label).min(1).max(100),
+    id: label, asOf: timestamp, basis, legacy: legacyTerms.optional(),
+    expectedReturn: decimal, evidenceIds: z.array(label).min(1).max(100),
   })).max(100),
   thesis: label, invalidation: z.array(label).min(1).max(100),
   previousEntry: positive.nullable(),
+  decision: decisionSchema.optional(),
 })
 
 export interface ResearchIssue {
@@ -129,6 +134,20 @@ export function validateResearch(value: unknown) {
     checkLinks(record.dependencies, ['evidence', index, 'dependencies'])
     visit(record.id)
   }
+  function checkAssumption(id: string | undefined, value: string, unit: 'ratio' | 'multiple', path: PropertyKey[]) {
+    if (id === undefined) {
+      if (input.schemaVersion === 2) issue('MISSING_ASSUMPTION_EVIDENCE', path, 'This assumption requires a linked record')
+      return
+    }
+    const index = evidenceIndex.get(id)
+    const record = index === undefined ? undefined : input.evidence[index]
+    if (!record || record.kind !== 'ASSUMPTION' || record.unit !== unit || record.currency !== undefined ||
+      !new Decimal(record.value).eq(value) || !record.range ||
+      new Decimal(value).lt(record.range[0]) || new Decimal(value).gt(record.range[1])) {
+      issue('ASSUMPTION_EVIDENCE_MISMATCH', path, 'Expected linked assumption with matching value, unit and range')
+    }
+  }
+  checkAssumption(input.requiredReturnEvidenceId, input.requiredReturn, 'ratio', ['requiredReturnEvidenceId'])
   const names = new Set<string>()
   for (const [index, item] of input.scenarios.entries()) {
     const path = ['scenarios', index]
@@ -141,6 +160,14 @@ export function validateResearch(value: unknown) {
       issue('BASIS_MISMATCH', [...path, 'distributions'], 'Price basis excludes distributions')
     }
     checkLinks(item.evidenceIds, [...path, 'evidenceIds'])
+    for (const [key, field, unit] of [
+      ['growthEvidenceId', 'growth', 'ratio'], ['exitMultipleEvidenceId', 'exitMultiple', 'multiple'],
+    ] as const) {
+      checkAssumption(item[key], item[field], unit, [...path, key])
+      if (item[key] && !item.evidenceIds.includes(item[key])) {
+        issue('UNKNOWN_SCENARIO_EVIDENCE', [...path, key], 'Assumption must be listed in scenario evidence')
+      }
+    }
     const metricIndex = evidenceIndex.get(item.metricEvidenceId)
     const metric = metricIndex === undefined ? undefined : input.evidence[metricIndex]
     if (!metric || !item.evidenceIds.includes(item.metricEvidenceId) ||
@@ -149,7 +176,12 @@ export function validateResearch(value: unknown) {
       issue('METRIC_EVIDENCE_MISMATCH', [...path, 'metricEvidenceId'], 'Metric needs matching per-share evidence, period and currency')
     }
   }
-  input.alternatives.forEach((alternative, index) => checkLinks(alternative.evidenceIds, ['alternatives', index, 'evidenceIds']))
+  const alternatives = new Set<string>()
+  for (const [index, alternative] of input.alternatives.entries()) {
+    checkLinks(alternative.evidenceIds, ['alternatives', index, 'evidenceIds'])
+    if (alternatives.has(alternative.id)) issue('DUPLICATE_ALTERNATIVE', ['alternatives', index, 'id'], 'Alternative ID is duplicated')
+    alternatives.add(alternative.id)
+  }
 
   if (issues.length) return { status: 'INVALID' as const, issues }
   const quality = input.evidence.some(record => record.quality === 'FAIL') ? 'FAIL'
@@ -162,14 +194,27 @@ export function evaluateResearch(value: unknown) {
   if (validation.status === 'INVALID') return validation
   const { input, quality } = validation
   if (quality === 'FAIL') return { status: 'HOLD_REVIEW' as const, evidenceQuality: quality, previousEntry: input.previousEntry }
-  // This slice applies only the cash flows supplied in the input, with no external adjustments.
-  const { taxModelId, costModelId, fxModelId } = input.basis
-  if ([taxModelId, costModelId, fxModelId].some(model => model !== 'NONE')) {
-    const issues: ResearchIssue[] = [{ code: 'UNSUPPORTED_MODEL', fieldPath: ['basis'], message: 'Tax, cost and FX adjustments are not supported by these models' }]
+  const { taxModelId, costModelId, fxModelId, returnType, horizonYears } = input.basis
+  const unadjusted = !input.legacy && [taxModelId, costModelId, fxModelId].every(model => model === 'NONE')
+  const legacy = input.legacy && new Decimal(input.legacy.gainTax).lt(1) &&
+    new Decimal(input.legacy.distributionTax).lt(1) && horizonYears === 1 && returnType === 'TOTAL' &&
+    taxModelId === 'LEGACY_1Y' && costModelId === 'LEGACY_1Y' && fxModelId === 'NONE'
+  if (!unadjusted && !legacy) {
+    const issues: ResearchIssue[] = [{ code: 'UNSUPPORTED_MODEL', fieldPath: ['basis'], message: 'Expected unadjusted cash flows or the one-year legacy total-return basis' }]
     return { status: 'INVALID' as const, issues }
   }
+  const scenarios = [...input.scenarios]
+    .sort((a, b) => scenarioNames.indexOf(a.name) - scenarioNames.indexOf(b.name))
+    .map(item => evaluateScenario(item, input))
+  const base = scenarios.find(item => item.name === 'base')
+  const assumptionEvidenceComplete = Boolean(input.requiredReturnEvidenceId) &&
+    input.scenarios.every(item => item.growthEvidenceId && item.exitMultipleEvidenceId)
+  const decision = input.decision && checkDecision(input.decision, {
+    previousEntry: input.previousEntry, researchId: input.researchId, asOf: input.asOf,
+    roundedCap: base?.roundedCap ?? null, usable: quality === 'PASS' && assumptionEvidenceComplete && base?.roundedCap != null,
+  })
   return {
-    status: 'CALCULATED' as const,
+    status: base?.roundedCap == null ? 'HOLD_REVIEW' as const : 'CALCULATED' as const,
     schemaVersion: input.schemaVersion,
     researchId: input.researchId,
     inputVersion: input.inputVersion,
@@ -180,13 +225,52 @@ export function evaluateResearch(value: unknown) {
     evidenceQuality: quality,
     basis: input.basis,
     previousEntry: input.previousEntry,
-    scenarios: [...input.scenarios].sort((a, b) => scenarioNames.indexOf(a.name) - scenarioNames.indexOf(b.name))
-      .map(item => evaluateScenario(item, input)),
+    assumptionEvidenceComplete,
+    ...(decision && { decision }),
+    alternatives: compareAlternatives(input),
+    scenarios,
   }
 }
 
 function evaluateScenario(item: Input['scenarios'][number], input: Input) {
-  const { terminalPrice, cap } = priceScenario(item, input.requiredReturn, input.basis.horizonYears)
+  const end = terminalPrice(item.metricPerShare, item.growth, item.exitMultiple, input.basis.horizonYears)
+  const legacy = input.legacy && { ...input.legacy, terminalPrice: end, distribution: item.distributions[0]! }
+  let cap: string
+  try {
+    cap = legacy ? legacyCapPositiveGain(legacy, input.requiredReturn)
+      : priceScenario(item, input.requiredReturn, input.basis.horizonYears).cap
+  } catch (error) {
+    if (!legacy || !(error instanceof RangeError) || !error.message.startsWith('NO_SOLUTION')) throw error
+    return { name: item.name, status: 'NO_SOLUTION' as const, terminalPrice: end, rawCap: null,
+      roundedCap: null, distributions: item.distributions, returnAtRoundedCap: null, reason: error.message }
+  }
   const rounded = roundEntryDown(cap, input.roundingStep)
-  return { name: item.name, terminalPrice, rawCap: cap, roundedCap: rounded === '0' ? null : rounded, distributions: item.distributions }
+  const roundedCap = rounded === '0' ? null : rounded
+  const returnAtRoundedCap = roundedCap === null ? null
+    : legacy ? legacyReturn(roundedCap, legacy)
+    : input.basis.returnType === 'PRICE' ? priceCAGR(roundedCap, end, input.basis.horizonYears) : null
+  return { name: item.name, status: 'CALCULATED' as const, terminalPrice: end, rawCap: cap,
+    roundedCap, distributions: item.distributions, returnAtRoundedCap }
+}
+
+function compareAlternatives(input: Input) {
+  const D = Decimal.clone({ precision: 300 })
+  return [...input.alternatives].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0).map(alternative => {
+    const reasons = Object.keys(input.basis).filter(key => {
+      const field = key as keyof Input['basis']
+      return input.basis[field] !== alternative.basis[field]
+    })
+    if (Date.parse(input.asOf) !== Date.parse(alternative.asOf)) reasons.push('asOf')
+    if (input.legacy) {
+      const terms = alternative.legacy
+      for (const field of ['gainTax', 'distributionTax', 'cost'] as const) {
+        if (!terms || !new D(input.legacy[field]).eq(terms[field])) reasons.push(`legacy.${field}`)
+      }
+    } else if (alternative.legacy) reasons.push('legacy')
+    const context = { id: alternative.id, asOf: alternative.asOf, basis: alternative.basis,
+      expectedReturn: alternative.expectedReturn, evidenceIds: alternative.evidenceIds }
+    if (reasons.length) return { ...context, status: 'INCOMPARABLE' as const, reasons }
+    return { ...context, status: 'COMPARABLE' as const,
+      differenceToRequiredReturnPctPoints: new D(alternative.expectedReturn).minus(input.requiredReturn).mul(100).toFixed() }
+  })
 }

@@ -11,3 +11,21 @@ structural validation. Evaluation supports supplied cash flows plus terminal
 value with tax, cost and FX model IDs set to NONE. Failed evidence yields a
 review hold. Positive raw ceilings that round to zero have a null rounded
 ceiling. The previous entry is carried as a separate field.
+
+Version 2 requires a separate assumption link for each growth, exit multiple,
+and required return, with matching unit, value and range. Version 1 continues
+to accept older inputs and reports whether these links are complete. The
+one-year legacy total-return basis uses explicit gain tax, distribution tax
+and cost inputs with `LEGACY_1Y` tax and cost IDs and `NONE` FX. A base
+scenario without a usable rounded cap holds for review. Comparable
+alternatives have matching date, horizon, currency, return type, model IDs and
+any legacy parameters. The returned spread is to the research hurdle in
+percentage points. A decision is checked against the base rounded ceiling and
+prior adopted entry, with no writeback.
+
+The CLI hashes normalized accepted inputs and key-sorted results with SHA-256.
+It records engine version, checkout commit when available, and a digest of
+runtime files. Evidence and alternatives are ordered by ID, scenarios by name,
+and dependency lists by ID. Cash flows remain chronological. Decimal and
+timezone representations are normalized as input, while output hashes retain
+the exact returned values. Timestamps support millisecond precision.
